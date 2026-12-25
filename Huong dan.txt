@@ -1,0 +1,18 @@
+﻿SPUDLLM - HƯỚNG DẪN NHANH
+
+1. Giải nén cả thư mục ra ổ cứng, không chạy trực tiếp trong file nén.
+2. Mở SpudLLM.exe. Windows có thể hiện bảng xanh "Windows protected your PC"
+   vì phần mềm chưa mua chữ ký số: bấm More info, rồi Run anyway.
+3. Phần mềm tự chọn bản model hợp với RAM. Nên lưu vào ổ SSD.
+4. Bấm "Tải model và chạy". File nặng 23-35 GB, rớt mạng hay tắt máy thì lần sau tải tiếp.
+5. Khung chat tự mở. Đóng khung chat thì AI vẫn chạy, bấm "Dừng" để trả lại RAM.
+
+BÁO THIẾU VISUAL C++?
+- Cài file của Microsoft: https://aka.ms/vs/17/release/vc_redist.x64.exe
+
+MÁY CHẠY CHẬM?
+- Tắt bớt trình duyệt, game. RAM trống càng nhiều thì càng nhanh.
+- Câu hỏi hoặc file đính kèm dài thì phải chờ đọc lâu hơn.
+- Model phải nằm trên SSD, không để trên ổ HDD hay USB.
+
+AI có thể trả lời sai. Việc quan trọng như sức khoẻ, tiền bạc, pháp lý thì phải kiểm tra lại.
