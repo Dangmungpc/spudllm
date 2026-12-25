@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SpudLLM</title>
+<style>
+:root{--nen:#f7f8fa;--mat:#fff;--chu:#1f242b;--mo:#68707a;--vien:#dfe3e8;--nhan:#146e5a;--toi:#e8f1ee;--code:#eef0f3}
+@media(prefers-color-scheme:dark){:root{--nen:#16191d;--mat:#1f2328;--chu:#e6e9ec;--mo:#98a1ab;--vien:#343a41;--nhan:#4db597;--toi:#22352f;--code:#2a2f35}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--nen);color:var(--chu);font:16px/1.6 "Segoe UI",system-ui,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid var(--vien);background:var(--mat)}
+header b{font-weight:600}
+#tt{color:var(--mo);font-size:13px;flex:1;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;background:var(--mat);border:1px solid var(--vien);border-radius:8px;padding:6px 14px;cursor:pointer}
+button:hover{border-color:var(--nhan)}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--nhan);outline-offset:1px}
+button:disabled{opacity:.5;cursor:default}
+main{flex:1;overflow-y:auto;padding:24px 20px}
+#ds{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+.toi{align-self:flex-end;max-width:85%;background:var(--toi);padding:10px 14px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.ai{overflow-wrap:anywhere}
+.ai p{margin:0 0 10px}.ai h3{font-size:17px;margin:16px 0 6px}.ai ul,.ai ol{margin:0 0 10px;padding-left:24px}
+.ai pre{background:var(--code);padding:12px;border-radius:8px;overflow-x:auto;font:14px/1.5 Consolas,monospace}
+.ai code{font-family:Consolas,monospace;background:var(--code);padding:1px 4px;border-radius:4px}.ai pre code{padding:0}
+.ai table{border-collapse:collapse;display:block;overflow-x:auto;margin:0 0 10px}.ai td,.ai th{overflow-wrap:normal;min-width:64px;border:1px solid var(--vien);padding:5px 10px;text-align:left}
+.do{color:var(--mo);font-size:13px;font-variant-numeric:tabular-nums}
+.loi{color:#b3401a}
+#trong{color:var(--mo);padding-top:12vh}
+#trong h1{color:var(--chu);font-size:24px;font-weight:600;margin:0 0 6px}
+#goi{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+form{border-top:1px solid var(--vien);background:var(--mat);padding:14px 20px}
+#hang{max-width:760px;margin:0 auto;display:flex;gap:10px;align-items:flex-end}
+textarea{flex:1;font:inherit;color:inherit;background:var(--nen);border:1px solid var(--vien);border-radius:10px;padding:10px 12px;resize:none;max-height:200px}
+#gui{background:var(--nhan);border-color:var(--nhan);color:#fff;padding:10px 20px}
+@media(prefers-color-scheme:dark){#gui{color:#10201b}}
+#tep{max-width:760px;margin:0 auto 8px;font-size:14px;color:var(--mo)}
+#tep:empty{display:none}
+</style>
+</head>
+<body>
+<header><b>SpudLLM</b><span id="tt">Chạy trên máy này, không gửi dữ liệu ra ngoài</span><button id="moi" type="button">Chat mới</button></header>
+<main><div id="ds"></div></main>
+<form id="f">
+  <div id="tep"></div>
+  <div id="hang">
+    <button id="dinh" type="button" title="Đính kèm file chữ (.txt, .md, .csv, .log, code)">Đính file</button>
+    <textarea id="o" rows="1" placeholder="Nhập câu hỏi…" aria-label="Câu hỏi"></textarea>
+    <button id="gui" type="submit">Gửi</button>
+  </div>
+  <input id="fi" type="file" hidden accept=".txt,.md,.csv,.log,.json,.xml,.html,.css,.js,.py,.cs,.c,.cpp,.java,.ps1,.bat,.ini,.srt">
+</form>
+<script>
+const $=i=>document.getElementById(i), ds=$('ds'), o=$('o'), KHOA='spudllm-chat';
+let tin=[], dang=null, tep=null, ctx=4096;
+try{ tin=JSON.parse(localStorage.getItem(KHOA))||[] }catch(e){}
+fetch('/props').then(r=>r.json()).then(p=>{ctx=(p.default_generation_settings&&p.default_generation_settings.n_ctx)||ctx}).catch(()=>{});
+
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const dong=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/(^|[\s(])\*([^*\s][^*]*)\*/g,'$1<i>$2</i>');
+function md(s){
+  let ra='', ds=null, bang=null, code=null, p=[];
+  const xp=()=>{if(p.length){ra+='<p>'+p.map(dong).join('<br>')+'</p>';p=[]}};
+  const xd=()=>{if(ds){ra+='<'+ds.t+(ds.t=='ol'?' start="'+ds.s+'"':'')+'>'+ds.m.map(x=>'<li>'+dong(x)+'</li>').join('')+'</'+ds.t+'>';ds=null}};
+  const xb=()=>{if(bang){ra+='<table>'+bang.map((h,i)=>'<tr>'+h.map(c=>i?'<td>'+dong(c)+'</td>':'<th>'+dong(c)+'</th>').join('')+'</tr>').join('')+'</table>';bang=null}};
+  const x=()=>{xp();xd();xb()};
+  for(const l of s.split('\n')){
+    if(code!==null){ if(/^\s*```/.test(l)){ra+='<pre><code>'+esc(code)+'</code></pre>';code=null}else code+=l+'\n'; continue }
+    let m;
+    if(/^\s*```/.test(l)){x();code='';continue}
+    if(m=l.match(/^#{1,6}\s+(.*)/)){x();ra+='<h3>'+dong(m[1])+'</h3>';continue}
+    if(/^\s*\|.*\|\s*$/.test(l)){xp();xd();if(/^[\s|:-]+$/.test(l))continue;(bang=bang||[]).push(l.trim().slice(1,-1).split('|').map(c=>c.trim()));continue}
+    if((m=l.match(/^\s*([-*•])\s+(.*)/))||(m=l.match(/^\s*(\d+)[.)]\s+(.*)/))){
+      xp();xb();const t=/\d/.test(m[1])?'ol':'ul';if(!ds||ds.t!=t){xd();ds={t,s:+m[1]||1,m:[]}}ds.m.push(m[2]);continue}
+    if(/^\s*(---+|\*\*\*+)\s*$/.test(l)||!l.trim()){x();continue}
+    xd();xb();p.push(l);
+  }
+  if(code!==null)ra+='<pre><code>'+esc(code)+'</code></pre>';
+  x();return ra;
+}
+function them(cls,html,chu){const d=document.createElement('div');d.className=cls;if(chu)d.textContent=html;else d.innerHTML=html;ds.appendChild(d);return d}
+function ve(){
+  ds.innerHTML='';
+  if(!tin.length){
+    const t=them('','');t.id='trong';t.innerHTML='<h1>Hỏi gì cũng được</h1>AI chạy ngay trên máy này nên không cần mạng. AI có thể nói sai, việc quan trọng hãy kiểm tra lại.<div id="goi"></div>';
+    for(const g of ['Viết tin nhắn xin nghỉ phép 1 ngày','Giải thích RAM và SSD khác nhau thế nào','Lập thực đơn 3 ngày cho 4 người']){
+      const b=document.createElement('button');b.type='button';b.textContent=g;b.onclick=()=>hoi(g);t.lastChild.appendChild(b)}
+    return;
+  }
+  for(const m of tin){ if(m.role=='user')them('toi',m.hien||m.content,true);else{them('ai',md(m.content));if(m.do)them('do',m.do,true)} }
+  cuon(true);
+}
+const main=document.querySelector('main');
+function cuon(ep){if(ep||main.scrollHeight-main.scrollTop-main.clientHeight<120)main.scrollTop=main.scrollHeight}
+function luu(){try{localStorage.setItem(KHOA,JSON.stringify(tin))}catch(e){}}
+// Bo bot tin cu nhat khi hoi thoai dai qua bo nho cua model (uoc luong 2,5 ky tu = 1 token).
+function catBot(){
+  let con=(ctx-1100)*2.5, ra=[];
+  for(let i=tin.length-1;i>=0;i--){con-=tin[i].content.length;if(con<0&&ra.length)break;ra.unshift({role:tin[i].role,content:tin[i].content})}
+  while(ra.length>1&&ra[0].role!='user')ra.shift();
+  return ra;
+}
+async function hoi(cau){
+  if(dang||!cau.trim())return;
+  let nd=cau, hien=cau;
+  if(tep){nd='File "'+tep.ten+'":\n"""\n'+tep.chu+'\n"""\n\n'+cau;hien='['+tep.ten+'] '+cau;tep=null;$('tep').textContent=''}
+  tin.push({role:'user',content:nd,hien});luu();ve();o.value='';cao();
+  const d=them('ai',''), tt=them('do','Đang đọc câu hỏi…',true);cuon(true);
+  dang=new AbortController();$('gui').textContent='Dừng';
+  let chu='', t=null, xong=false, bd=performance.now();
+  const dem=setInterval(()=>{if(!chu)tt.textContent='Đang đọc câu hỏi… '+Math.round((performance.now()-bd)/1000)+' giây'},1000);
+  try{
+    const r=await fetch('/v1/chat/completions',{method:'POST',signal:dang.signal,headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({stream:true,max_tokens:1000,messages:[{role:'system',content:'Bạn là trợ lý AI chạy trên máy người dùng. Trả lời bằng tiếng Việt, đúng trọng tâm, ngắn gọn. Không chắc thì nói không chắc.'},...catBot()]})});
+    if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error((e.error&&e.error.message)||('mã '+r.status))}
+    const rd=r.body.getReader(), dec=new TextDecoder();let dem2='', ve2=0;
+    for(;;){
+      const {done,value}=await rd.read();if(done)break;
+      dem2+=dec.decode(value,{stream:true});let i;
+      while((i=dem2.indexOf('\n'))>=0){
+        const l=dem2.slice(0,i).trim();dem2=dem2.slice(i+1);
+        if(!l.startsWith('data:')||l.endsWith('[DONE]'))continue;
+        const j=JSON.parse(l.slice(5));if(j.error)throw new Error(j.error.message);
+        if(j.timings)t=j.timings;
+        const c=j.choices&&j.choices[0];if(c&&c.delta&&c.delta.content)chu+=c.delta.content;
+        if(c&&c.finish_reason)xong=true;
+        if(c&&c.finish_reason=='length')chu+='\n\n(Câu trả lời dài quá nên dừng ở đây. Gõ "viết tiếp" để xem thêm.)';
+      }
+      if(chu&&performance.now()-ve2>120){d.innerHTML=md(chu);tt.textContent='Đang viết…';ve2=performance.now();cuon()}
+    }
+    if(!xong)throw new Error('AI bị ngắt giữa chừng, câu trả lời có thể thiếu. Xem lại cửa sổ SpudLLM.');
+  }catch(e){
+    if(e.name!='AbortError'){them('loi','Lỗi: '+(e.message=='Failed to fetch'?'AI đã tắt. Mở lại cửa sổ SpudLLM rồi bấm Bắt đầu.':/context|exceed/i.test(e.message)?'Câu hỏi hoặc file dài quá sức nhớ của AI. Hãy rút ngắn lại.':e.message),true)}
+  }
+  clearInterval(dem);dang=null;$('gui').textContent='Gửi';
+  const so=v=>v.toFixed(1).replace('.',',');
+  const s=t?'Tốc độ '+so(t.predicted_per_second)+' token/giây · đọc câu hỏi '+so(t.prompt_ms/1000)+' giây':'';
+  d.innerHTML=md(chu);tt.textContent=s;
+  if(chu)tin.push({role:'assistant',content:chu,do:s});else{tin.pop();o.value=cau}
+  luu();cuon();o.focus();
+}
+function cao(){o.style.height='auto';o.style.height=Math.min(200,o.scrollHeight+2)+'px'}
+o.oninput=cao;
+o.onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!dang)hoi(o.value)}};
+$('f').onsubmit=e=>{e.preventDefault();if(dang)dang.abort();else hoi(o.value)};
+$('moi').onclick=()=>{if(dang)dang.abort();tin=[];luu();ve();o.focus()};
+$('dinh').onclick=()=>$('fi').click();
+$('fi').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  let c=await f.text();const tran=Math.floor((ctx-1800)*2.5);let cat='';
+  if(c.length>tran){c=c.slice(0,tran);cat=' (file dài, chỉ đọc '+tran.toLocaleString('vi-VN')+' ký tự đầu)'}
+  tep={ten:f.name,chu:c};$('tep').textContent='Đính kèm: '+f.name+cat;o.focus();
+};
+ve();o.focus();
+</script>
+</body>
+</html>
